@@ -1,0 +1,14 @@
+{
+  "name": "ebook-devops-docker",
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Ebook DevOps chuyên sâu: Git, CI/CD, Docker & Docker Swarm",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "^5.2.5"
+  }
+}

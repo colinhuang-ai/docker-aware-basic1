@@ -1,0 +1,21 @@
+---
+const path = Astro.url.pathname;
+const links = [
+  { href: '/noidung', label: 'Nội dung' },
+  { href: '/baigiai', label: 'Bài giải' },
+  { href: '/reference', label: 'Reference' },
+];
+const isActive = (h) => path === h || path === h + '/' || path.startsWith(h + '/');
+---
+<header class="nav">
+  <a class="brand" href="/">
+    <span class="logo">🐳</span>
+    <span class="full">DevOps &amp; Docker</span>
+  </a>
+  <nav>
+    {links.map((l) => (
+      <a href={l.href} class={isActive(l.href) ? 'active' : ''}>{l.label}</a>
+    ))}
+  </nav>
+  <button class="theme" onclick="window.__toggleTheme && window.__toggleTheme()" aria-label="Đổi giao diện sáng/tối" title="Sáng / tối">◐</button>
+</header>

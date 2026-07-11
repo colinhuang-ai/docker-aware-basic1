@@ -1,0 +1,36 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const lessons = Object.values(import.meta.glob('./noidung/*.md', { eager: true }))
+  .map((m) => ({ ...m.frontmatter, url: m.url.replace(/\/$/, '') }))
+  .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+
+const first = lessons[0]?.url ?? '/noidung';
+---
+<BaseLayout>
+  <section class="hero">
+    <p class="kick">KHÓA HỌC 8 GIỜ · 5 SESSION · HANDS-ON</p>
+    <h1>DevOps chuyên sâu:<br />Git · CI/CD · Docker &amp; Swarm</h1>
+    <p>
+      Một ebook đi sâu vào <strong>vì sao</strong> mỗi công cụ tồn tại và giải quyết vấn đề gì —
+      không chỉ dừng ở các câu lệnh. Từ quản lý mã nguồn, dựng pipeline CI/CD, đóng gói ứng dụng
+      bằng Docker, đến vận hành cụm container với Docker Swarm.
+    </p>
+    <a class="cta" href={first}>Bắt đầu học →</a>
+  </section>
+
+  <div class="wrap">
+    <h2 style="margin-top:0">Nội dung khóa học</h2>
+    <p style="color:var(--muted); margin-top:-0.4rem">Mỗi bài đều mở đầu bằng câu hỏi <em>“Tại sao?”</em> trước khi đi vào <em>“Làm thế nào?”</em>.</p>
+    <div class="grid" style="margin-top:1.4rem">
+      {lessons.map((l, i) => (
+        <a class="card" href={l.url}>
+          <span class="num">{i}</span>
+          <h3>{l.title}</h3>
+          <p>{l.description}</p>
+          {l.duration && <div class="meta">⏱ {l.duration}</div>}
+        </a>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

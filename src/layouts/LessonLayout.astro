@@ -1,0 +1,64 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+const { frontmatter, headings } = Astro.props;
+
+// Danh sách bài của cả 2 mục — dùng để dựng sidebar & prev/next
+const lessonsMap = import.meta.glob('../pages/noidung/*.md', { eager: true });
+const solutionsMap = import.meta.glob('../pages/baigiai/*.md', { eager: true });
+
+const path = Astro.url.pathname.replace(/\/$/, '');
+const isSol = path.includes('/baigiai');
+const map = isSol ? solutionsMap : lessonsMap;
+
+const items = Object.values(map)
+  .map((m) => ({
+    title: m.frontmatter.navTitle || m.frontmatter.title,
+    order: m.frontmatter.order ?? 99,
+    url: m.url.replace(/\/$/, ''),
+  }))
+  .sort((a, b) => a.order - b.order);
+
+const idx = items.findIndex((i) => i.url === path);
+const prev = idx > 0 ? items[idx - 1] : null;
+const next = idx >= 0 && idx < items.length - 1 ? items[idx + 1] : null;
+
+const sectionLabel = isSol ? 'Bài giải' : 'Nội dung';
+const toc = (headings || []).filter((h) => h.depth === 2 || h.depth === 3);
+---
+<BaseLayout title={frontmatter.title} description={frontmatter.description}>
+  <div class="lesson">
+    <aside class="sidebar">
+      <p class="sidebar-title">{sectionLabel}</p>
+      <ul>
+        {items.map((i) => (
+          <li><a href={i.url} class={i.url === path ? 'cur' : ''}>{i.title}</a></li>
+        ))}
+      </ul>
+    </aside>
+
+    <article class="prose">
+      <p class="crumb">{sectionLabel}{frontmatter.duration ? ` · ${frontmatter.duration}` : ''}</p>
+      <h1>{frontmatter.title}</h1>
+      {frontmatter.description && <p class="lead">{frontmatter.description}</p>}
+      <slot />
+      <nav class="pager">
+        {prev ? <a href={prev.url}>← {prev.title}</a> : <span></span>}
+        {next ? <a href={next.url}>{next.title} →</a> : <span></span>}
+      </nav>
+    </article>
+
+    <aside class="toc">
+      {toc.length > 0 && (
+        <>
+          <p class="toc-title">Trong bài</p>
+          <ul>
+            {toc.map((h) => (
+              <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>
+            ))}
+          </ul>
+        </>
+      )}
+    </aside>
+  </div>
+</BaseLayout>

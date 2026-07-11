@@ -1,0 +1,45 @@
+---
+import '../styles/global.css';
+import Nav from '../components/Nav.astro';
+
+const {
+  title = 'Ebook DevOps & Docker',
+  description = 'Khóa học DevOps chuyên sâu: Git, CI/CD, Docker & Docker Swarm — thiên về why.',
+} = Astro.props;
+
+const favicon =
+  "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐳</text></svg>";
+---
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={favicon} />
+    <script is:inline>
+      // Áp theme trước khi render để tránh nhấp nháy (FOUC)
+      (function () {
+        var t = localStorage.getItem('theme');
+        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+      window.__toggleTheme = function () {
+        var d = document.documentElement;
+        var n = d.dataset.theme === 'dark' ? 'light' : 'dark';
+        d.dataset.theme = n;
+        localStorage.setItem('theme', n);
+      };
+    </script>
+  </head>
+  <body>
+    <Nav />
+    <main>
+      <slot />
+    </main>
+    <footer class="site">
+      Ebook DevOps &amp; Docker · Biên soạn cho khóa học 8 giờ · Deploy trên Cloudflare Pages.
+    </footer>
+  </body>
+</html>
