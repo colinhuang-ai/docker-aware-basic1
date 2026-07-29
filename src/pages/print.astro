@@ -1,0 +1,245 @@
+---
+/**
+ * Trang gộp toàn bộ ebook thành MỘT trang HTML để xuất PDF.
+ *
+ * Dùng bởi tools/site-to-pdf.mjs (npm run pdf) và tuân theo 2 quy ước của nó:
+ *   • Mỗi chương có neo ẩn:       <span class="pdf-anchor">@@id@@</span>
+ *   • Mục lục có ô số trang rỗng: <span class="pnum" data-target="id"></span>
+ *
+ * Lưu ý: KHÔNG dùng <Content /> của markdown, vì các file .md ở đây có
+ * `layout:` trong frontmatter — render Content sẽ lồng cả <html> của layout
+ * vào giữa trang. Ta lấy HTML thuần bằng compiledContent().
+ */
+import '../styles/global.css';
+
+const noidungMods = import.meta.glob('./noidung/*.md', { eager: true });
+const baigiaiMods = import.meta.glob('./baigiai/*.md', { eager: true });
+const referenceMods = import.meta.glob('./reference.md', { eager: true });
+
+// '/noidung/03-docker-fundamentals' → 'noidung-03-docker-fundamentals'
+const idFromUrl = (url) => url.replace(/^\/|\/$/g, '').replace(/\//g, '-') || 'trang';
+
+// Link nội bộ → neo trong cùng file PDF (để bấm được khi đọc PDF)
+const rewriteLinks = (html) =>
+  html.replace(/href="\/([^"#]*?)\/?(#[^"]*)?"/g, (_m, p, hash) => {
+    const id = idFromUrl('/' + p);
+    return `href="#${id}${hash ? '-' + hash.slice(1) : ''}"`;
+  });
+
+// Token neo chỉ dùng chữ + số: pdfjs bỏ mất dấu '-' khi đọc lại text layer,
+// nên id kiểu 'noidung-01-...' sẽ không bao giờ khớp.
+let anchorSeq = 0;
+const nextAnchorKey = () => `ch${String(++anchorSeq).padStart(2, '0')}`;
+
+async function loadChapters(mods) {
+  const list = Object.values(mods).sort(
+    (a, b) => (a.frontmatter.order ?? 99) - (b.frontmatter.order ?? 99)
+  );
+  return Promise.all(
+    list.map(async (m) => {
+      const id = idFromUrl(m.url);
+      return {
+        id,
+        anchorKey: nextAnchorKey(),
+        title: m.frontmatter.title,
+        navTitle: m.frontmatter.navTitle || m.frontmatter.title,
+        description: m.frontmatter.description,
+        duration: m.frontmatter.duration,
+        html: rewriteLinks(await m.compiledContent()),
+      };
+    })
+  );
+}
+
+const parts = [
+  { label: 'Phần I', name: 'Nội dung', chapters: await loadChapters(noidungMods) },
+  { label: 'Phần II', name: 'Bài giải', chapters: await loadChapters(baigiaiMods) },
+  { label: 'Phụ lục', name: 'Tham khảo', chapters: await loadChapters(referenceMods) },
+].filter((p) => p.chapters.length > 0);
+
+const today = new Date().toLocaleDateString('vi-VN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+const title = 'Docker & Tự động hóa đóng gói';
+---
+<!doctype html>
+<html lang="vi" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <title>{title}</title>
+    <meta name="robots" content="noindex" />
+  </head>
+  <body class="print-doc">
+    <!-- ───────── Trang bìa ───────── -->
+    <section class="cover">
+      <p class="kick">Ebook DevOps</p>
+      <h1>{title}</h1>
+      <p class="sub">Git · CI/CD · Docker · Docker Compose · Docker Swarm</p>
+      <p class="meta">Biên soạn cho khóa học 8 giờ · {today}</p>
+    </section>
+
+    <!-- ───────── Mục lục ───────── -->
+    <section class="toc-page">
+      <h2 class="toc-h">Mục lục</h2>
+      {parts.map((part) => (
+        <>
+          <p class="toc-part">{part.label} — {part.name}</p>
+          <ul class="toc-list">
+            {part.chapters.map((c) => (
+              <li>
+                <span class="t">{c.navTitle}</span>
+                <span class="dots"></span>
+                <span class="pnum" data-target={c.anchorKey}></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ))}
+    </section>
+
+    <!-- ───────── Nội dung các chương ───────── -->
+    {parts.map((part) => (
+      <>
+        <section class="part-page">
+          <p class="part-label">{part.label}</p>
+          <h2>{part.name}</h2>
+        </section>
+        {part.chapters.map((c) => (
+          <section class="chapter" id={c.id}>
+            {/* Neo cho site-to-pdf.mjs dò số trang — hiển thị vô hình nhưng
+                vẫn nằm trong text layer của PDF để pdfjs đọc được. */}
+            <span class="pdf-anchor">@@{c.anchorKey}@@</span>
+            <article class="prose">
+              <p class="crumb">{part.name}{c.duration ? ` · ${c.duration}` : ''}</p>
+              <h1>{c.title}</h1>
+              {c.description && <p class="lead">{c.description}</p>}
+              <div set:html={c.html} />
+            </article>
+          </section>
+        ))}
+      </>
+    ))}
+  </body>
+</html>
+
+<style is:global>
+  /* ============ Trang in ============ */
+  .print-doc {
+    font-size: 11.5pt;
+    line-height: 1.6;
+    background: #fff;
+    color: #17242f;
+  }
+  .print-doc main { min-height: 0; }
+
+  /* Neo dò trang: vô hình nhưng vẫn nằm trong text layer của PDF.
+     KHÔNG dùng height:0 (chữ tràn ra sẽ bị vẽ lặp sang trang sau) và
+     KHÔNG dùng font-size cực nhỏ (Chromium bỏ bớt glyph → sai token). */
+  .pdf-anchor {
+    display: block;
+    font-size: 7pt;
+    line-height: 1;
+    color: transparent;
+    user-select: none;
+  }
+
+  /* ---- Bìa ---- */
+  .cover {
+    height: 245mm; /* ~A4 trừ margin trên/dưới của puppeteer */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    break-after: page;
+  }
+  .cover .kick {
+    color: var(--teal);
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+    margin: 0;
+  }
+  .cover h1 { font-size: 2.6rem; line-height: 1.15; margin: 0.6rem 0 0.5rem; }
+  .cover .sub { color: var(--muted); font-size: 1.05rem; margin: 0; }
+  .cover .meta { color: var(--muted); font-size: 0.85rem; margin-top: 2.5rem; }
+
+  /* ---- Mục lục ---- */
+  .toc-page { break-after: page; }
+  .toc-h { font-size: 1.8rem; margin: 0 0 1.2rem; }
+  .toc-part {
+    margin: 1.4rem 0 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--teal);
+  }
+  .toc-list { list-style: none; padding: 0; margin: 0; }
+  .toc-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.28rem 0;
+  }
+  .toc-list .dots {
+    flex: 1;
+    border-bottom: 1px dotted #b9c6cf;
+    transform: translateY(-3px);
+  }
+  .toc-list .pnum { font-variant-numeric: tabular-nums; color: var(--muted); }
+
+  /* ---- Trang ngăn phần ---- */
+  .part-page {
+    height: 120mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    break-before: page;
+    break-after: page;
+  }
+  .part-page .part-label {
+    margin: 0;
+    color: var(--teal);
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+  }
+  .part-page h2 { font-size: 2.2rem; margin: 0.3rem 0 0; border: none; padding: 0; }
+
+  /* ---- Chương ---- */
+  .chapter { break-before: page; }
+  .chapter .prose { max-width: none; }
+  .chapter .prose h1 { font-size: 1.9rem; }
+  .chapter .prose h2 { font-size: 1.35rem; margin-top: 1.8rem; }
+  .chapter .prose h3 { font-size: 1.1rem; }
+  .chapter .prose .lead { font-size: 1rem; }
+
+  /* Không cắt trang giữa các khối khó đọc */
+  .print-doc pre,
+  .print-doc table,
+  .print-doc blockquote,
+  .print-doc .why,
+  .print-doc .logos,
+  .print-doc img { break-inside: avoid; }
+  .print-doc h1,
+  .print-doc h2,
+  .print-doc h3 { break-after: avoid; }
+
+  /* Code phải tự xuống dòng — PDF không có thanh cuộn ngang */
+  .print-doc pre {
+    white-space: pre-wrap !important;
+    word-break: break-word;
+    overflow: visible !important;
+    font-size: 0.78rem;
+    padding: 0.8rem 0.9rem;
+  }
+  .print-doc pre code { white-space: pre-wrap !important; }
+  .print-doc table { display: table; width: 100%; font-size: 0.85rem; }
+  .print-doc .logos img { height: 34px; }
+  .print-doc .prose a { color: #0e6c7a; }
+  .print-doc .pager { display: none; }
+</style>
